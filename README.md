@@ -2,6 +2,13 @@
 
 A tiny macOS menu bar app that gives your **mouse** traditional scrolling while your **trackpad** keeps natural scrolling.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/stats-dark.svg">
+  <img alt="277 KB app size, 13 MB memory when idle, 0 dependencies" src="docs/stats-light.svg">
+</picture>
+
+<sub>Measured with version 1.1 on macOS 27 with Apple silicon. Memory is after launch, before opening Settings.</sub>
+
 macOS has a Natural Scrolling switch in both the Mouse and Trackpad settings, but the two are linked: change one and the other changes too. ScrollFix separates them.
 
 ![Two panels comparing a mouse and a trackpad. Rolling the mouse wheel down moves the page content up. Swiping down on the trackpad moves the page content down.](docs/how-it-works.png)
