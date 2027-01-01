@@ -10,18 +10,23 @@ func isMouseWheel(_ event: CGEvent) -> Bool {
 
 /// Multiplies each axis of a scroll event. -1 reverses it, 2 doubles it, 1 leaves it alone.
 func scale(_ event: CGEvent, vertical: Double, horizontal: Double) {
-    let axes: [(factor: Double, line: CGEventField, point: CGEventField, fixed: CGEventField)] = [
-        (vertical, .scrollWheelEventDeltaAxis1, .scrollWheelEventPointDeltaAxis1, .scrollWheelEventFixedPtDeltaAxis1),
-        (horizontal, .scrollWheelEventDeltaAxis2, .scrollWheelEventPointDeltaAxis2, .scrollWheelEventFixedPtDeltaAxis2),
-    ]
-    for axis in axes where axis.factor != 1 {
-        // Setting the line delta makes macOS recompute the other two, so read all first
-        // and write the line delta first.
-        let line = event.getDoubleValueField(axis.line)
-        let point = event.getDoubleValueField(axis.point)
-        let fixed = event.getDoubleValueField(axis.fixed)
-        event.setIntegerValueField(axis.line, value: Int64((line * axis.factor).rounded()))
-        event.setIntegerValueField(axis.point, value: Int64((point * axis.factor).rounded()))
-        event.setDoubleValueField(axis.fixed, value: fixed * axis.factor)
-    }
+    scaleAxis(event, by: vertical, line: .scrollWheelEventDeltaAxis1,
+              point: .scrollWheelEventPointDeltaAxis1, fixed: .scrollWheelEventFixedPtDeltaAxis1)
+    scaleAxis(event, by: horizontal, line: .scrollWheelEventDeltaAxis2,
+              point: .scrollWheelEventPointDeltaAxis2, fixed: .scrollWheelEventFixedPtDeltaAxis2)
+}
+
+private func scaleAxis(
+    _ event: CGEvent, by factor: Double, line: CGEventField, point: CGEventField, fixed: CGEventField
+) {
+    if factor == 1 { return }
+    // Setting the line delta makes macOS recompute the other two, so read all first
+    // and write the line delta first.
+    let lineDelta = event.getDoubleValueField(line)
+    let pointDelta = event.getDoubleValueField(point)
+    let fixedDelta = event.getDoubleValueField(fixed)
+    if lineDelta == 0, pointDelta == 0, fixedDelta == 0 { return }
+    event.setIntegerValueField(line, value: Int64((lineDelta * factor).rounded()))
+    event.setIntegerValueField(point, value: Int64((pointDelta * factor).rounded()))
+    event.setDoubleValueField(fixed, value: fixedDelta * factor)
 }

@@ -1,13 +1,14 @@
 import AppKit
 import SwiftUI
 
-final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class App: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
     private let defaults = UserDefaults.standard
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private var tap: CFMachPort?
     private var permissionTimer: Timer?
-    private lazy var settingsWindow = makeWindow("ScrollFix Settings", SettingsView())
-    private lazy var aboutWindow = makeWindow("About ScrollFix", AboutView())
+    private lazy var rules = ScrollRules(defaults)
+    private var settingsWindow: NSWindow?
+    private var aboutWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         defaults.register(defaults: Key.defaultValues)
@@ -17,8 +18,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.menu = menu
         NSApp.mainMenu = makeMainMenu()
         NotificationCenter.default.addObserver(
-            self, selector: #selector(updateIconVisibility), name: UserDefaults.didChangeNotification, object: nil)
-        updateIconVisibility()
+            self, selector: #selector(settingsChanged), name: UserDefaults.didChangeNotification, object: nil)
+        settingsChanged()
 
         _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
         startTap()
@@ -38,7 +39,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             == OSType(keyAELaunchedAsLogInItem)
     }
 
-    @objc private func updateIconVisibility() {
+    @objc private func settingsChanged() {
+        rules = ScrollRules(defaults)
+        updateTap()
         let visible = defaults.bool(forKey: Key.showMenuBarIcon)
         DispatchQueue.main.async { [statusItem] in
             if statusItem.isVisible != visible { statusItem.isVisible = visible }
@@ -59,6 +62,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 userInfo: Unmanaged.passUnretained(self).toOpaque())
             if let tap {
                 CFRunLoopAddSource(CFRunLoopGetMain(), CFMachPortCreateRunLoopSource(nil, tap, 0), .commonModes)
+                updateTap()
             }
         }
         permissionTimer?.invalidate()
@@ -69,17 +73,24 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func handle(_ type: CGEventType, _ event: CGEvent) {
-        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            guard let tap else { return }
-            if AXIsProcessTrusted() {
-                CGEvent.tapEnable(tap: tap, enable: true)
-            } else {
-                CFMachPortInvalidate(tap)
-                self.tap = nil
-                startTap()
-            }
-        } else if type == .scrollWheel {
-            applySettings(defaults, to: event)
+        if type == .scrollWheel {
+            rules.apply(to: event)
+        } else if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            updateTap()
+        }
+    }
+
+    /// Listens only while there is something to change, and starts over if access was revoked.
+    private func updateTap() {
+        guard let tap else { return }
+        if !rules.isActive {
+            if CGEvent.tapIsEnabled(tap: tap) { CGEvent.tapEnable(tap: tap, enable: false) }
+        } else if AXIsProcessTrusted() {
+            if !CGEvent.tapIsEnabled(tap: tap) { CGEvent.tapEnable(tap: tap, enable: true) }
+        } else {
+            CFMachPortInvalidate(tap)
+            self.tap = nil
+            startTap()
         }
     }
 
@@ -90,8 +101,19 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         window.title = title
         window.styleMask = [.titled, .closable]
         window.isReleasedWhenClosed = false
+        window.delegate = self
         window.center()
         return window
+    }
+
+    /// Windows are rebuilt each time they open, so closed ones are freed.
+    func windowWillClose(_ notification: Notification) {
+        let window = notification.object as? NSWindow
+        DispatchQueue.main.async { [self] in
+            window?.contentViewController = nil
+            if window === settingsWindow { settingsWindow = nil }
+            if window === aboutWindow { aboutWindow = nil }
+        }
     }
 
     private func show(_ window: NSWindow) {
@@ -99,8 +121,17 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         window.makeKeyAndOrderFront(nil)
     }
 
-    @objc private func showSettings() { show(settingsWindow) }
-    @objc private func showAbout() { show(aboutWindow) }
+    @objc private func showSettings() {
+        let window = settingsWindow ?? makeWindow("ScrollFix Settings", SettingsView())
+        settingsWindow = window
+        show(window)
+    }
+
+    @objc private func showAbout() {
+        let window = aboutWindow ?? makeWindow("About ScrollFix", AboutView())
+        aboutWindow = window
+        show(window)
+    }
 
     // MARK: Menus
 

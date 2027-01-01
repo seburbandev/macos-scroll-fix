@@ -20,12 +20,25 @@ enum Key {
     ]
 }
 
-/// Applies the user's settings to a scroll event.
-func applySettings(_ defaults: UserDefaults, to event: CGEvent) {
-    guard defaults.bool(forKey: Key.enabled) else { return }
-    let mouse = isMouseWheel(event)
-    let step = mouse ? min(max(defaults.double(forKey: Key.stepSize), 1), 5) : 1
-    let vertical = defaults.bool(forKey: mouse ? Key.mouseVertical : Key.trackpadVertical)
-    let horizontal = defaults.bool(forKey: mouse ? Key.mouseHorizontal : Key.trackpadHorizontal)
-    scale(event, vertical: vertical ? -step : step, horizontal: horizontal ? -step : step)
+/// The settings worked out once, when they change, so that handling a scroll event stays cheap.
+struct ScrollRules {
+    private let mouse: (vertical: Double, horizontal: Double)
+    private let trackpad: (vertical: Double, horizontal: Double)
+
+    /// False when no scroll event would be changed, so there is no need to listen for any.
+    let isActive: Bool
+
+    init(_ defaults: UserDefaults) {
+        let step = min(max(defaults.double(forKey: Key.stepSize), 1), 5)
+        func factor(_ key: String, _ size: Double) -> Double { defaults.bool(forKey: key) ? -size : size }
+        mouse = (factor(Key.mouseVertical, step), factor(Key.mouseHorizontal, step))
+        trackpad = (factor(Key.trackpadVertical, 1), factor(Key.trackpadHorizontal, 1))
+        isActive = defaults.bool(forKey: Key.enabled) && (mouse != (1, 1) || trackpad != (1, 1))
+    }
+
+    func apply(to event: CGEvent) {
+        guard isActive else { return }
+        let factors = isMouseWheel(event) ? mouse : trackpad
+        scale(event, vertical: factors.vertical, horizontal: factors.horizontal)
+    }
 }
