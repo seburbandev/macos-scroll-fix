@@ -101,3 +101,5 @@ Not built yet:
 ## License
 
 [MIT](LICENSE)
+
+The Trajecta and All Renewals names and logos are not covered by this license.
