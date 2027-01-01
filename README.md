@@ -90,3 +90,7 @@ Not built yet:
 
 - **Per-app exceptions:** a list of apps, such as games, remote desktops and virtual machines, where ScrollFix leaves scrolling alone.
 - **Even wheel speed:** an option to scroll the same distance for every notch, however fast you spin the wheel.
+
+## License
+
+[MIT](LICENSE)
